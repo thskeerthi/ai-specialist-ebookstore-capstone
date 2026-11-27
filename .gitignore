@@ -1,0 +1,41 @@
+# ── Java / Maven ─────────────────────────────────────────────
+*.class
+*.jar
+*.war
+*.ear
+*.nar
+*.zip
+*.tar.gz
+*.rar
+
+target/
+!.mvn/wrapper/maven-wrapper.jar
+!**/src/main/**/target/
+!**/src/test/**/target/
+
+# ── Maven wrapper cache ───────────────────────────────────────
+.mvn/wrapper/maven-wrapper.properties
+
+# ── IDE ───────────────────────────────────────────────────────
+.idea/
+*.iml
+*.iws
+.classpath
+.project
+.settings/
+*.eclipse
+*.sts4-cache
+.vscode/
+
+# ── OS ───────────────────────────────────────────────���────────
+.DS_Store
+Thumbs.db
+
+# ── Secrets — NEVER commit these ─────────────────────────────
+.env
+*.env
+!.env.example
+
+# ── Logs ─────────────────────────────────────────────────────
+*.log
+logs/

@@ -1,0 +1,15 @@
+package com.ebookstore.auth.dto;
+
+import jakarta.validation.constraints.NotBlank;
+
+/**
+ * Request body for {@code POST /api/auth/refresh} and {@code POST /api/auth/logout}.
+ */
+public class RefreshRequest {
+
+    @NotBlank(message = "Refresh token is required")
+    private String refreshToken;
+
+    public String getRefreshToken() { return refreshToken; }
+    public void setRefreshToken(String refreshToken) { this.refreshToken = refreshToken; }
+}

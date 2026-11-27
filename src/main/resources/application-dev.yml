@@ -1,0 +1,43 @@
+# ───────────────────────────────────────────────────────────────
+# AI-Powered E-Bookstore — dev profile
+#
+# Values here override application.yml when SPRING_PROFILES_ACTIVE=dev.
+# Copy .env.example to .env, fill in real values, and export them
+# before running the app locally.
+# ───────────────────────────────────────────────────────────────
+
+spring:
+
+  # ── DataSource (dev database) ────────────────────────────────
+  datasource:
+    url:      ${DB_URL:jdbc:postgresql://localhost:5432/ebookstore_dev}
+    username: ${DB_USERNAME:ebookstore}
+    password: ${DB_PASSWORD}
+
+  # ── JPA — show SQL in development ────────────────────────────
+  jpa:
+    properties:
+      hibernate:
+        format_sql: true
+    show-sql: true
+
+  # ── Flyway — allow baseline on a new empty schema ─────────────
+  flyway:
+    baseline-on-migrate: true
+
+# ── Actuator — expose all endpoints locally ──────────────────
+management:
+  endpoints:
+    web:
+      exposure:
+        include: "*"
+  endpoint:
+    health:
+      show-details: always
+
+# ── Logging ───────────────────────────────────────────────────
+logging:
+  level:
+    com.ebookstore: DEBUG
+    org.flywaydb:   INFO
+    org.hibernate.SQL: DEBUG
