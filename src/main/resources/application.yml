@@ -65,3 +65,13 @@ app:
     secret:              ${JWT_SECRET}
     access-token-expiry: ${JWT_ACCESS_EXPIRY_MS:900000}      # 15 min
     refresh-token-expiry: ${JWT_REFRESH_EXPIRY_MS:604800000} # 7 days
+
+  # ── Payment (mock) ────────────────────────────────────────
+  payment:
+    simulate-failure: ${PAYMENT_SIMULATE_FAILURE:false}
+
+  # ── Gift Points rates (§6.4 / §9 assumption 4) ───────────
+  gift-points:
+    earn-rate: 1                   # points earned per $1 spent
+    redeem-points-per-dollar: 100  # points needed for $1 discount
+    max-redemption-fraction: 0.50  # max 50% of subtotal
