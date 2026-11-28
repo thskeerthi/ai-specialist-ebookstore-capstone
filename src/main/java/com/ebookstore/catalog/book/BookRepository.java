@@ -7,6 +7,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.math.BigDecimal;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -62,4 +64,50 @@ public interface BookRepository extends JpaRepository<Book, UUID> {
 
     /** All active books by author — used by AuthorController. */
     Page<Book> findByAuthorIdAndActiveTrue(UUID authorId, Pageable pageable);
+
+    /**
+     * Active books in the same category, excluding a set of already-known book IDs.
+     * Used by the recommendation engine to find similar titles.
+     */
+    @Query("""
+        SELECT b FROM Book b
+        WHERE b.active = true
+          AND b.category.id = :categoryId
+          AND b.id NOT IN :excludedIds
+        ORDER BY b.averageRating DESC, b.reviewCount DESC
+        """)
+    List<Book> findByCategoryExcluding(
+            @Param("categoryId") UUID categoryId,
+            @Param("excludedIds") Collection<UUID> excludedIds,
+            Pageable pageable);
+
+    /**
+     * Active books by the same author, excluding a set of already-known book IDs.
+     * Used by the recommendation engine to surface more titles from liked authors.
+     */
+    @Query("""
+        SELECT b FROM Book b
+        WHERE b.active = true
+          AND b.author.id = :authorId
+          AND b.id NOT IN :excludedIds
+        ORDER BY b.averageRating DESC, b.reviewCount DESC
+        """)
+    List<Book> findByAuthorExcluding(
+            @Param("authorId") UUID authorId,
+            @Param("excludedIds") Collection<UUID> excludedIds,
+            Pageable pageable);
+
+    /**
+     * Top-rated active books, excluding a set of already-known book IDs.
+     * Used as the fallback strategy when a user has no order history.
+     */
+    @Query("""
+        SELECT b FROM Book b
+        WHERE b.active = true
+          AND b.id NOT IN :excludedIds
+        ORDER BY b.averageRating DESC, b.reviewCount DESC
+        """)
+    List<Book> findTopRatedExcluding(
+            @Param("excludedIds") Collection<UUID> excludedIds,
+            Pageable pageable);
 }

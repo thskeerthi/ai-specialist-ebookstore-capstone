@@ -89,8 +89,11 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET,  "/api/books/**").permitAll()
                 .requestMatchers(HttpMethod.GET,  "/api/authors/**").permitAll()
                 .requestMatchers(HttpMethod.GET,  "/api/categories/**").permitAll()
+                // Public AI: similar-books (no auth required)
                 .requestMatchers(HttpMethod.GET,  "/api/ai/similar/**").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/ai/search").permitAll()
+                // Protected AI: personalised recommendations require a valid JWT
+                // (authenticated by the anyRequest().authenticated() catch-all below)
 
                 // ── Infrastructure
                 .requestMatchers("/api/health").permitAll()
