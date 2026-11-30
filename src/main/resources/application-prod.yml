@@ -1,0 +1,51 @@
+# ───────────────────────────────────────────────────────────────
+# AI-Powered E-Bookstore — production profile
+#
+# Values here override application.yml when SPRING_PROFILES_ACTIVE=prod.
+# All sensitive values must be injected as environment variables.
+# ───────────────────────────────────────────────────────────────
+
+spring:
+
+  # ── DataSource (production database) ────────────────────────
+  datasource:
+    url:               ${DB_URL}
+    username:          ${DB_USERNAME}
+    password:          ${DB_PASSWORD}
+    hikari:
+      maximum-pool-size:    20
+      minimum-idle:          5
+      connection-timeout: 30000
+      idle-timeout:       600000
+      max-lifetime:      1800000
+
+  # ── JPA — no SQL logging in production ───────────────────────
+  jpa:
+    show-sql: false
+    properties:
+      hibernate:
+        format_sql: false
+
+  # ── Flyway — strict production settings ──────────────────────
+  flyway:
+    baseline-on-migrate: false
+    out-of-order:        false
+    validate-on-migrate: true
+
+# ── Actuator — expose only health in production ──────────────
+management:
+  endpoints:
+    web:
+      exposure:
+        include: "health,info"
+  endpoint:
+    health:
+      show-details: when-authorized
+
+# ── Logging ───────────────────────────────────────────────────
+logging:
+  level:
+    root:              WARN
+    com.ebookstore:    INFO
+    org.flywaydb:      INFO
+    org.hibernate.SQL: WARN

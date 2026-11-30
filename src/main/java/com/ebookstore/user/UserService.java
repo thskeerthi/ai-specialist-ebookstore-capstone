@@ -4,6 +4,8 @@ import com.ebookstore.common.exception.BusinessRuleException;
 import com.ebookstore.common.exception.ResourceNotFoundException;
 import com.ebookstore.common.util.SecurityUtils;
 import com.ebookstore.user.dto.*;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,6 +30,22 @@ public class UserService {
         this.userRepository    = userRepository;
         this.addressRepository = addressRepository;
         this.passwordEncoder   = passwordEncoder;
+    }
+
+    // ── Admin user queries ────────────────────────────────────────────────────
+
+    /** Returns a paginated list of all users (admin use). */
+    @Transactional(readOnly = true)
+    public Page<UserProfileResponse> getAllUsers(Pageable pageable) {
+        return userRepository.findAll(pageable).map(UserProfileResponse::new);
+    }
+
+    /** Returns a single user by ID (admin use). */
+    @Transactional(readOnly = true)
+    public UserProfileResponse getUserById(UUID id) {
+        User user = userRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("User", "id", id));
+        return new UserProfileResponse(user);
     }
 
     // ── Profile ───────────────────────────────────────────────────────────────

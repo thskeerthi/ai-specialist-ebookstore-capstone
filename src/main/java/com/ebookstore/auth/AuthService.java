@@ -103,11 +103,14 @@ public class AuthService {
     // ── Refresh ───────────────────────────────────────────────────────────────
 
     /**
-     * Issues a new access token given a valid, non-revoked, non-expired refresh token.
+     * Issues a new access + refresh token pair given a valid, non-revoked,
+     * non-expired refresh token.
+     *
+     * <p>F-11 fix: the old refresh token is revoked and a new one is issued
+     * on every call, eliminating the 7-day replay window if a token is stolen.
      *
      * @throws BusinessRuleException if the token is invalid, revoked, or expired
      */
-    @Transactional(readOnly = true)
     public TokenResponse refresh(String rawRefreshToken) {
         String hash = sha256Hex(rawRefreshToken);
 
@@ -121,11 +124,13 @@ public class AuthService {
             throw new BusinessRuleException("Refresh token has expired");
         }
 
-        User user = stored.getUser();
-        String newAccessToken = jwtService.generateAccessToken(
-                user.getId(), user.getEmail(), user.getRole().name());
+        // Revoke the used token (rotation — prevents replay attacks)
+        stored.setRevoked(true);
+        refreshTokenRepository.save(stored);
 
-        return new TokenResponse(newAccessToken, null, accessTokenExpiryMs / 1000);
+        // Issue a fresh token pair
+        User user = stored.getUser();
+        return issueTokenPair(user);
     }
 
     // ── Logout ────────────────────────────────────────────────────────────────

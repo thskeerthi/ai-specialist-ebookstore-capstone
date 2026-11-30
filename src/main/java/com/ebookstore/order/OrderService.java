@@ -3,6 +3,8 @@ package com.ebookstore.order;
 import com.ebookstore.cart.Cart;
 import com.ebookstore.cart.CartItem;
 import com.ebookstore.cart.CartService;
+import com.ebookstore.cart.dto.AddToCartRequest;
+import com.ebookstore.cart.dto.CartResponse;
 import com.ebookstore.common.dto.PagedResponse;
 import com.ebookstore.common.exception.BusinessRuleException;
 import com.ebookstore.common.exception.InsufficientStockException;
@@ -14,12 +16,12 @@ import com.ebookstore.library.EbookAccessService;
 import com.ebookstore.order.dto.OrderResponse;
 import com.ebookstore.order.dto.OrderSummaryResponse;
 import com.ebookstore.order.dto.PlaceOrderRequest;
-import com.ebookstore.payment.MockPaymentService;
 import com.ebookstore.payment.PaymentService;
 import com.ebookstore.payment.PaymentTransaction;
 import com.ebookstore.payment.PaymentTransactionRepository;
 import com.ebookstore.payment.dto.PaymentResult;
 import com.ebookstore.user.UserAddress;
+import com.ebookstore.user.UserRepository;
 import com.ebookstore.user.UserService;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -57,15 +59,16 @@ import java.util.UUID;
 @Transactional
 public class OrderService {
 
-    private final OrderRepository            orderRepository;
-    private final PaymentService             paymentService;
+    private final OrderRepository              orderRepository;
+    private final PaymentService               paymentService;
     private final PaymentTransactionRepository paymentTxRepository;
-    private final CartService                cartService;
-    private final GiftPointsService          giftPointsService;
-    private final InventoryService           inventoryService;
-    private final EbookAccessService         ebookAccessService;
-    private final UserService                userService;
-    private final ObjectMapper               objectMapper;
+    private final CartService                  cartService;
+    private final GiftPointsService            giftPointsService;
+    private final InventoryService             inventoryService;
+    private final EbookAccessService           ebookAccessService;
+    private final UserService                  userService;
+    private final UserRepository               userRepository;
+    private final ObjectMapper                 objectMapper;
 
     public OrderService(OrderRepository orderRepository,
                         PaymentService paymentService,
@@ -75,6 +78,7 @@ public class OrderService {
                         InventoryService inventoryService,
                         EbookAccessService ebookAccessService,
                         UserService userService,
+                        UserRepository userRepository,
                         ObjectMapper objectMapper) {
         this.orderRepository      = orderRepository;
         this.paymentService       = paymentService;
@@ -84,6 +88,7 @@ public class OrderService {
         this.inventoryService     = inventoryService;
         this.ebookAccessService   = ebookAccessService;
         this.userService          = userService;
+        this.userRepository       = userRepository;
         this.objectMapper         = objectMapper;
     }
 
@@ -118,17 +123,20 @@ public class OrderService {
                 .map(i -> i.getBook().getPrice().multiply(BigDecimal.valueOf(i.getQuantity())))
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
-        // Temporarily validate without committing — full deduction happens at step 9
+        // F-01 fix: compute pointsDiscount here so totalAmount is correct before
+        // the payment charge in step 8. Full ledger deduction still happens at step 9.
         int pointsToRedeem = request.getGiftPointsToRedeem();
         BigDecimal pointsDiscount = BigDecimal.ZERO;
         if (pointsToRedeem > 0) {
             // Validate cap: max 50% of subtotal
             BigDecimal maxDiscount = subtotal.multiply(BigDecimal.valueOf(0.50));
-            BigDecimal candidateDiscount = BigDecimal.valueOf(pointsToRedeem).divide(BigDecimal.valueOf(100));
+            BigDecimal candidateDiscount = BigDecimal.valueOf(pointsToRedeem)
+                    .divide(BigDecimal.valueOf(100));
             if (candidateDiscount.compareTo(maxDiscount) > 0) {
                 throw new BusinessRuleException(
                         "Gift points redemption exceeds 50% of subtotal cap");
             }
+            pointsDiscount = candidateDiscount;  // apply discount before charge
         }
         BigDecimal totalAmount = subtotal.subtract(pointsDiscount);
 
@@ -225,6 +233,88 @@ public class OrderService {
         Order order = orderRepository.findByIdAndUserId(orderId, userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Order", "id", orderId));
         return new OrderResponse(order);
+    }
+
+    // ── Reorder ───────────────────────────────────────────────────────────────
+
+    /**
+     * Copies each item from an existing order back into the caller's cart.
+     * F-10 fix: "Buy Again" / reorder shortcut.
+     *
+     * @param orderId the order to repeat
+     * @return the updated cart
+     * @throws ResourceNotFoundException if the order does not belong to the caller
+     */
+    public CartResponse reorder(UUID orderId) {
+        UUID userId = SecurityUtils.getCurrentUserId();
+        Order source = orderRepository.findByIdAndUserId(orderId, userId)
+                .orElseThrow(() -> new ResourceNotFoundException("Order", "id", orderId));
+
+        for (OrderItem item : source.getItems()) {
+            AddToCartRequest req = new AddToCartRequest();
+            req.setBookId(item.getBook().getId());
+            req.setQuantity(item.getQuantity());
+            cartService.addItem(req);
+        }
+
+        return cartService.getCart();
+    }
+
+    // ── Admin operations ──────────────────────────────────────────────────────
+
+    /** Paginated list of all orders, optionally filtered by status (admin). */
+    @Transactional(readOnly = true)
+    public PagedResponse<OrderSummaryResponse> listAllOrders(OrderStatus status, Pageable pageable) {
+        return new PagedResponse<>(
+                orderRepository.findAllFiltered(status, pageable)
+                        .map(OrderSummaryResponse::new));
+    }
+
+    /** Full order detail for any order (admin — no ownership check). */
+    @Transactional(readOnly = true)
+    public OrderResponse getOrderAdmin(UUID orderId) {
+        Order order = orderRepository.findById(orderId)
+                .orElseThrow(() -> new ResourceNotFoundException("Order", "id", orderId));
+        return new OrderResponse(order);
+    }
+
+    /**
+     * Advances an order to the given status.
+     *
+     * <p>Valid admin transitions (§6.2):
+     * <pre>PENDING → CONFIRMED → SHIPPED → DELIVERED</pre>
+     *
+     * @throws BusinessRuleException if the transition is invalid
+     */
+    public OrderResponse advanceStatus(UUID orderId, OrderStatus newStatus) {
+        Order order = orderRepository.findById(orderId)
+                .orElseThrow(() -> new ResourceNotFoundException("Order", "id", orderId));
+
+        OrderStatus current = order.getStatus();
+        boolean valid = switch (current) {
+            case PENDING   -> newStatus == OrderStatus.CONFIRMED;
+            case CONFIRMED -> newStatus == OrderStatus.SHIPPED;
+            case SHIPPED   -> newStatus == OrderStatus.DELIVERED;
+            default        -> false;
+        };
+        if (!valid) {
+            throw new BusinessRuleException(
+                    "Cannot transition order from " + current + " to " + newStatus);
+        }
+        order.setStatus(newStatus);
+        return new OrderResponse(orderRepository.save(order));
+    }
+
+    /**
+     * Enables or disables a user account (admin).
+     *
+     * @throws ResourceNotFoundException if the user does not exist
+     */
+    public void setUserEnabled(UUID userId, boolean enabled) {
+        int updated = userRepository.setEnabled(userId, enabled);
+        if (updated == 0) {
+            throw new ResourceNotFoundException("User", "id", userId);
+        }
     }
 
     // ── Internal helpers ──────────────────────────────────────────────────────

@@ -18,6 +18,10 @@ import java.io.IOException;
 import java.util.List;
 import java.util.UUID;
 
+// F-04 fix: principal is now the userId string so that
+// SecurityUtils.getCurrentUserId() can call UUID.fromString(auth.getName())
+// without hitting IllegalArgumentException.
+
 /**
  * JWT authentication filter — runs once per request.
  *
@@ -82,7 +86,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         UsernamePasswordAuthenticationToken authentication =
                 new UsernamePasswordAuthenticationToken(
-                        user,
+                        userId,          // principal = UUID string, not User entity
                         null,
                         List.of(new SimpleGrantedAuthority("ROLE_" + role))
                 );

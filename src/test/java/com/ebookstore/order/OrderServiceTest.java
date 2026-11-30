@@ -18,6 +18,7 @@ import com.ebookstore.payment.PaymentTransactionRepository;
 import com.ebookstore.payment.dto.PaymentResult;
 import com.ebookstore.user.User;
 import com.ebookstore.user.UserAddress;
+import com.ebookstore.user.UserRepository;
 import com.ebookstore.user.UserService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
@@ -55,6 +56,7 @@ class OrderServiceTest {
     @Mock private InventoryService             inventoryService;
     @Mock private EbookAccessService           ebookAccessService;
     @Mock private UserService                  userService;
+    @Mock private UserRepository               userRepository;
 
     private OrderService orderService;
     private UUID         userId;
@@ -67,7 +69,7 @@ class OrderServiceTest {
         objectMapper.findAndRegisterModules();
         orderService = new OrderService(orderRepository, paymentService, paymentTxRepository,
                 cartService, giftPointsService, inventoryService, ebookAccessService,
-                userService, objectMapper);
+                userService, userRepository, objectMapper);
         userId = UUID.randomUUID();
         user   = buildUser(userId);
         book   = buildBook(new BigDecimal("29.99"));

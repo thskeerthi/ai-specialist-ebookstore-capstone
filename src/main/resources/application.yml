@@ -75,3 +75,11 @@ app:
     earn-rate: 1                   # points earned per $1 spent
     redeem-points-per-dollar: 100  # points needed for $1 discount
     max-redemption-fraction: 0.50  # max 50% of subtotal
+
+  # ── Admin bootstrap (required — no default to prevent insecure fallback) ─
+  # Set via environment variables ADMIN_EMAIL and ADMIN_PASSWORD.
+  # The AdminBootstrapService hashes the password with BCrypt(12) and stores
+  # only the hash.  The application refuses to start if either value is absent.
+  admin:
+    email:    ${ADMIN_EMAIL}
+    password: ${ADMIN_PASSWORD}

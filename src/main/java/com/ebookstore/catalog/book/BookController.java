@@ -13,6 +13,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -31,6 +32,10 @@ import java.util.UUID;
 @RequestMapping("/api/books")
 @Tag(name = "Books", description = "Book catalog — public read endpoints")
 public class BookController {
+
+    // F-15 fix: whitelist allowed sort fields to prevent HTTP 500 on unknown fields
+    private static final Set<String> ALLOWED_SORT_FIELDS =
+            Set.of("title", "price", "averageRating", "publishedDate", "reviewCount");
 
     private final BookService bookService;
 
@@ -73,9 +78,11 @@ public class BookController {
             @Parameter(description = "Sort direction: asc or desc")
             @RequestParam(defaultValue = "asc") String sortDir) {
 
+        // F-15: sanitise sortBy against whitelist; fall back to "title" for unknown values
+        String safeSortBy = ALLOWED_SORT_FIELDS.contains(sortBy) ? sortBy : "title";
         Sort sort = sortDir.equalsIgnoreCase("desc")
-                ? Sort.by(sortBy).descending()
-                : Sort.by(sortBy).ascending();
+                ? Sort.by(safeSortBy).descending()
+                : Sort.by(safeSortBy).ascending();
         Pageable pageable = PageRequest.of(page, Math.min(size, 100), sort);
 
         return ResponseEntity.ok(

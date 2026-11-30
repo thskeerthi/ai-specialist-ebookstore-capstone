@@ -1,5 +1,8 @@
 package com.ebookstore.recommendation;
 
+import com.ebookstore.catalog.book.BookService;
+import com.ebookstore.catalog.book.dto.BookSummaryResponse;
+import com.ebookstore.common.dto.PagedResponse;
 import com.ebookstore.common.util.SecurityUtils;
 import com.ebookstore.recommendation.dto.RecommendationRequest;
 import com.ebookstore.recommendation.dto.RecommendationResponse;
@@ -8,6 +11,8 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -20,6 +25,7 @@ import java.util.UUID;
  *   <li>GET  /api/ai/recommendations          — authenticated; personalised for the caller</li>
  *   <li>POST /api/ai/recommendations          — authenticated; personalised with optional hint</li>
  *   <li>GET  /api/ai/similar/{bookId}         — public; books similar to a given seed book</li>
+ *   <li>POST /api/ai/search                   — public; full-text search, returns RecommendationResponse</li>
  * </ul>
  */
 @RestController
@@ -28,9 +34,12 @@ import java.util.UUID;
 public class RecommendationController {
 
     private final RecommendationService recommendationService;
+    private final BookService           bookService;
 
-    public RecommendationController(RecommendationService recommendationService) {
+    public RecommendationController(RecommendationService recommendationService,
+                                    BookService bookService) {
         this.recommendationService = recommendationService;
+        this.bookService           = bookService;
     }
 
     // ── Personalised (authenticated) ─────────────────────────────────────────
@@ -68,6 +77,36 @@ public class RecommendationController {
                 recommendationService.recommend(userId, request));
     }
 
+    // ── Public search ─────────────────────────────────────────────────────────
+
+    /**
+     * Full-text search exposed through the AI endpoint (permitted in SecurityConfig).
+     * Wraps the catalog search result in a RecommendationResponse for a uniform shape.
+     * Public — no authentication required. (F-05)
+     */
+    @PostMapping("/search")
+    @Operation(
+            summary  = "Full-text book search (public AI endpoint)",
+            description = "Accepts a JSON body with a 'query' string. " +
+                          "Returns matching books in a RecommendationResponse envelope " +
+                          "with strategy = 'SEARCH'.")
+    public ResponseEntity<RecommendationResponse> search(
+            @Valid @RequestBody SearchRequest request,
+            @Parameter(description = "Page index (0-based)")
+            @RequestParam(defaultValue = "0") int page,
+            @Parameter(description = "Page size (1–50)")
+            @RequestParam(defaultValue = "10") int size) {
+
+        int clampedSize = Math.min(Math.max(size, 1), 50);
+        PagedResponse<BookSummaryResponse> results =
+                bookService.search(request.getQuery(), PageRequest.of(page, clampedSize));
+
+        return ResponseEntity.ok(new RecommendationResponse(
+                results.getContent(),
+                "SEARCH",
+                "Search results for: " + request.getQuery()));
+    }
+
     // ── Public similar-books ──────────────────────────────────────────────────
 
     /**
@@ -86,5 +125,14 @@ public class RecommendationController {
         int clampedLimit = Math.min(Math.max(limit, 1), 50);
         return ResponseEntity.ok(
                 recommendationService.similarBooks(bookId, clampedLimit));
+    }
+    // ── Nested request DTO ────────────────────────────────────────────────────
+
+    /** Request body for POST /api/ai/search */
+    public static class SearchRequest {
+        @NotBlank(message = "query must not be blank")
+        private String query;
+        public String getQuery()          { return query; }
+        public void   setQuery(String q)  { this.query = q; }
     }
 }

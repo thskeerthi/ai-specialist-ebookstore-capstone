@@ -1,0 +1,12 @@
+# Test profile overrides — applied when @ActiveProfiles("test") is present.
+#
+# Supplies safe placeholder values for the admin bootstrap so that
+# AdminBootstrapService can initialise in integration tests without
+# requiring real ADMIN_EMAIL / ADMIN_PASSWORD environment variables.
+# These credentials exist only in the in-memory H2 test database and
+# are never used in production.
+
+app:
+  admin:
+    email:    test-admin@example.com
+    password: TestAdmin@1234

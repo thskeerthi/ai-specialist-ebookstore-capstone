@@ -1,5 +1,6 @@
 package com.ebookstore.order;
 
+import com.ebookstore.cart.dto.CartResponse;
 import com.ebookstore.common.dto.PagedResponse;
 import com.ebookstore.common.util.SecurityUtils;
 import com.ebookstore.order.dto.*;
@@ -18,10 +19,11 @@ import java.util.UUID;
  * Order placement and management endpoints — all require a valid Bearer token.
  *
  * <ul>
- *   <li>POST /api/orders           — place order</li>
- *   <li>GET  /api/orders           — paginated own order history</li>
- *   <li>GET  /api/orders/{id}      — order detail</li>
- *   <li>POST /api/orders/{id}/cancel — cancel order</li>
+ *   <li>POST /api/orders              — place order</li>
+ *   <li>GET  /api/orders              — paginated own order history</li>
+ *   <li>GET  /api/orders/{id}         — order detail</li>
+ *   <li>POST /api/orders/{id}/cancel  — cancel order</li>
+ *   <li>POST /api/orders/{id}/reorder — copy items back into cart (F-10)</li>
  * </ul>
  */
 @RestController
@@ -68,5 +70,12 @@ public class OrderController {
         UUID userId = SecurityUtils.getCurrentUserId();
         return ResponseEntity.ok(
                 cancellationService.cancel(id, userId, request, false));
+    }
+
+    @PostMapping("/{id}/reorder")
+    @Operation(summary = "Re-add all items from a past order back into the cart (buy again)")
+    public ResponseEntity<CartResponse> reorder(
+            @Parameter(description = "Order UUID") @PathVariable UUID id) {
+        return ResponseEntity.ok(orderService.reorder(id));
     }
 }
